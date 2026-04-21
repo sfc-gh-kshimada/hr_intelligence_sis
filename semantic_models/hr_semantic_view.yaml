@@ -1,0 +1,237 @@
+name: HR_SEMANTIC_VIEW
+description: |
+  HR Intelligence パイロット用セマンティックビュー。
+  従業員マスタ（部署情報を含む）・目標管理データを横断的に分析可能。
+  HR システムから取り込んだ目標テキストをベースに、
+  スキル・評価・組織状況を日本語で自然言語クエリできる。
+
+tables:
+  - name: EMPLOYEES
+    description: 従業員マスタ（部署名を含む）。在籍中・退職済みの全社員情報を含む。
+    base_table:
+      database: HR_INTELLIGENCE
+      schema: PILOT
+      table: EMPLOYEES_V
+    dimensions:
+      - name: EMPLOYEE_ID
+        description: 社員ID（一意キー）
+        expr: EMPLOYEE_ID
+        data_type: NUMBER
+        unique: true
+      - name: EMPLOYEE_CODE
+        description: 社員コード（表示用）
+        expr: EMPLOYEE_CODE
+        data_type: TEXT
+      - name: FULL_NAME
+        description: 氏名（姓 + 名）
+        expr: LAST_NAME || FIRST_NAME
+        data_type: TEXT
+        synonyms:
+          - 名前
+          - 社員名
+          - 氏名
+      - name: GENDER
+        description: 性別（M=男性, F=女性）
+        expr: GENDER
+        data_type: TEXT
+        synonyms:
+          - 性別
+      - name: DEPT_ID
+        description: 所属部署ID
+        expr: DEPT_ID
+        data_type: NUMBER
+      - name: DEPT_NAME
+        description: 所属部署名
+        expr: DEPT_NAME
+        data_type: TEXT
+        synonyms:
+          - 部署
+          - 部門
+          - 部門名
+          - 組織
+      - name: DEPT_CODE
+        description: 部署コード
+        expr: DEPT_CODE
+        data_type: TEXT
+      - name: TITLE
+        description: 役職名
+        expr: TITLE
+        data_type: TEXT
+        synonyms:
+          - 役職
+          - 職位
+      - name: GRADE
+        description: 等級（M1=部長, M2=課長, S1=主任, S2=係長, J1=一般, J2=アソシエイト, J3=新卒）
+        expr: GRADE
+        data_type: TEXT
+        synonyms:
+          - 等級
+          - グレード
+          - ランク
+      - name: STATUS
+        description: 在籍状態（active=在籍中, inactive=退職済み）
+        expr: STATUS
+        data_type: TEXT
+        synonyms:
+          - 在籍状況
+          - 在籍ステータス
+      - name: MANAGER_ID
+        description: 直属上司の社員ID
+        expr: MANAGER_ID
+        data_type: NUMBER
+    time_dimensions:
+      - name: HIRE_DATE
+        description: 入社日
+        expr: HIRE_DATE
+        data_type: DATE
+        synonyms:
+          - 入社日
+          - 入社年月日
+      - name: BIRTH_DATE
+        description: 生年月日
+        expr: BIRTH_DATE
+        data_type: DATE
+    facts:
+      - name: SALARY
+        description: 年収（円）
+        expr: SALARY
+        data_type: NUMBER
+        synonyms:
+          - 給与
+          - 年収
+          - 給料
+      - name: TENURE_MONTHS
+        description: 勤続月数
+        expr: DATEDIFF('month', HIRE_DATE, CURRENT_DATE())
+        data_type: NUMBER
+        synonyms:
+          - 勤続年数
+          - 在籍期間
+          - 勤続月数
+
+  - name: GOALS_RAW
+    description: HR システムから取り込んだ目標管理データ。上期(H1)/下期(H2)ごとに記録。
+    base_table:
+      database: HR_INTELLIGENCE
+      schema: PILOT
+      table: GOALS_RAW
+    dimensions:
+      - name: GOAL_ID
+        description: 目標ID
+        expr: GOAL_ID
+        data_type: NUMBER
+        unique: true
+      - name: EMPLOYEE_ID
+        description: 社員ID
+        expr: EMPLOYEE_ID
+        data_type: NUMBER
+      - name: PERIOD
+        description: 評価期間（例：2025-H1, 2025-H2）
+        expr: PERIOD
+        data_type: TEXT
+        synonyms:
+          - 評価期間
+          - 期
+          - 評価期
+      - name: GOAL_TITLE
+        description: 目標タイトル
+        expr: GOAL_TITLE
+        data_type: TEXT
+        synonyms:
+          - 目標名
+          - 目標
+    time_dimensions:
+      - name: SUBMITTED_AT
+        description: 目標提出日
+        expr: SUBMITTED_AT
+        data_type: DATE
+        synonyms:
+          - 提出日
+    facts:
+      - name: EVALUATION_SCORE
+        description: 評価スコア（1.0〜5.0）
+        expr: EVALUATION_SCORE
+        data_type: NUMBER
+        synonyms:
+          - 評価スコア
+          - 評価点
+          - スコア
+          - 点数
+
+relationships:
+  - name: GOALS_TO_EMPLOYEES
+    left_table: GOALS_RAW
+    right_table: EMPLOYEES
+    relationship_columns:
+      - left_column: EMPLOYEE_ID
+        right_column: EMPLOYEE_ID
+
+verified_queries:
+  - name: dept_employee_count
+    question: 部署ごとの社員数を教えて
+    sql: |
+      SELECT DEPT_NAME, COUNT(*) AS EMPLOYEE_COUNT
+      FROM HR_INTELLIGENCE.PILOT.EMPLOYEES_V
+      WHERE STATUS = 'active'
+      GROUP BY DEPT_NAME
+      ORDER BY EMPLOYEE_COUNT DESC
+
+  - name: dept_avg_score
+    question: 部署ごとの平均評価スコアを教えて
+    sql: |
+      SELECT e.DEPT_NAME,
+             ROUND(AVG(g.EVALUATION_SCORE), 2) AS AVG_SCORE,
+             COUNT(*) AS GOAL_COUNT
+      FROM HR_INTELLIGENCE.PILOT.GOALS_RAW g
+      JOIN HR_INTELLIGENCE.PILOT.EMPLOYEES_V e ON g.EMPLOYEE_ID = e.EMPLOYEE_ID
+      WHERE e.STATUS = 'active'
+      GROUP BY e.DEPT_NAME
+      ORDER BY AVG_SCORE DESC
+
+  - name: grade_avg_salary
+    question: 等級ごとの平均年収を教えて
+    sql: |
+      SELECT GRADE,
+             COUNT(*) AS EMPLOYEE_COUNT,
+             ROUND(AVG(SALARY)) AS AVG_SALARY,
+             ROUND(MIN(SALARY)) AS MIN_SALARY,
+             ROUND(MAX(SALARY)) AS MAX_SALARY
+      FROM HR_INTELLIGENCE.PILOT.EMPLOYEES_V
+      WHERE STATUS = 'active'
+      GROUP BY GRADE
+      ORDER BY AVG_SALARY DESC
+
+  - name: new_employees_this_year
+    question: 今年入社した社員の一覧
+    sql: |
+      SELECT LAST_NAME || FIRST_NAME AS FULL_NAME,
+             DEPT_NAME, TITLE, GRADE, HIRE_DATE
+      FROM HR_INTELLIGENCE.PILOT.EMPLOYEES_V
+      WHERE HIRE_DATE >= DATE_TRUNC('year', CURRENT_DATE())
+      ORDER BY HIRE_DATE DESC
+
+  - name: high_performers
+    question: 評価スコアが高い社員を教えて
+    sql: |
+      SELECT e.LAST_NAME || e.FIRST_NAME AS FULL_NAME,
+             e.DEPT_NAME, e.GRADE,
+             ROUND(AVG(g.EVALUATION_SCORE), 2) AS AVG_SCORE,
+             COUNT(g.GOAL_ID) AS GOAL_COUNT
+      FROM HR_INTELLIGENCE.PILOT.GOALS_RAW g
+      JOIN HR_INTELLIGENCE.PILOT.EMPLOYEES_V e ON g.EMPLOYEE_ID = e.EMPLOYEE_ID
+      WHERE e.STATUS = 'active'
+      GROUP BY e.EMPLOYEE_ID, e.LAST_NAME, e.FIRST_NAME, e.DEPT_NAME, e.GRADE
+      HAVING COUNT(g.GOAL_ID) >= 1
+      ORDER BY AVG_SCORE DESC
+      LIMIT 10
+
+  - name: long_tenure_employees
+    question: 勤続年数が長い社員を教えて
+    sql: |
+      SELECT LAST_NAME || FIRST_NAME AS FULL_NAME,
+             DEPT_NAME, TITLE, HIRE_DATE,
+             DATEDIFF('year', HIRE_DATE, CURRENT_DATE()) AS TENURE_YEARS
+      FROM HR_INTELLIGENCE.PILOT.EMPLOYEES_V
+      WHERE STATUS = 'active'
+      ORDER BY HIRE_DATE ASC
+      LIMIT 10

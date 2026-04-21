@@ -1,0 +1,32 @@
+# Snowflake 接続情報・認証情報
+.env
+*.key
+*.pem
+credentials.json
+connection.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# macOS
+.DS_Store
+
+# エディタ
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ログ
+*.log
+
+# 一時ファイル
+tmp/
+temp/
