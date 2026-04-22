@@ -194,6 +194,14 @@ Cortex Agent の Cortex Analyst ツールにウェアハウスが設定されて
 
 ---
 
+## より高度な実装を検討する場合
+
+このリポジトリはシンプルな入門デモです。より本格的な HR インテリジェンス アプリケーションを構築する場合は、以下のリポジトリを参照してください。
+
+- [sfc-gh-ryoshida/hr_demo](https://github.com/sfc-gh-ryoshida/hr_demo)
+
+---
+
 ## クリーンアップ
 
 デモ環境を削除する場合は `sql/99_teardown.sql` を実行してください。
